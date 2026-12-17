@@ -1,0 +1,4 @@
+# What the cloud wrapper (ops/) needs. The pipeline's own packages are in pipeline/requirements.txt.
+boto3>=1.35,<2
+requests>=2.32,<3
+tzdata>=2024.1

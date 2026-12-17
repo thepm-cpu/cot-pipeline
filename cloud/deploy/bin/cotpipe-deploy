@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Deploys one image on this server: pull it, install the host files it carries,
+# check settings and secrets, then switch the bot over. Runs as root.
+#
+# Usage: cotpipe-deploy <image-tag>      e.g. a git commit SHA, or "latest"
+#
+# Called by GitHub Actions through AWS Systems Manager, and once at first boot.
+set -euo pipefail
+
+tag="${1:?usage: cotpipe-deploy <image-tag>}"
+root=/opt/cotpipe
+data="$root/data"
+# shellcheck source=/dev/null
+. "$root/cotpipe.env"
+image="${COTPIPE_ECR_REPO}:${tag}"
+registry="${COTPIPE_ECR_REPO%%/*}"
+
+log() { printf '[deploy] %s\n' "$*"; }
+
+log "Logging in to the image registry"
+aws ecr get-login-password --region "$AWS_REGION" |
+  docker login --username AWS --password-stdin "$registry" >/dev/null
+
+log "Pulling ${image}"
+docker pull --quiet "$image" >/dev/null
+
+log "Copying host files out of the image"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+cid="$(docker create "$image")"
+docker cp "$cid:/app/deploy/." "$tmp/"
+docker rm "$cid" >/dev/null
+
+install -d -o 10001 -g 10001 -m 0775 "$data"
+if [ ! -e "$data/.cotpipe.lock" ]; then
+  install -o 10001 -g 10001 -m 0664 /dev/null "$data/.cotpipe.lock"
+fi
+install -m 0644 "$tmp/compose.yaml" "$root/compose.yaml"
+install -m 0644 "$tmp"/systemd/* /etc/systemd/system/
+install -m 0755 "$tmp/bin/cotpipe-alert" /usr/local/bin/cotpipe-alert
+# Replace this script by renaming, so the copy that is running now is not changed under it.
+install -m 0755 "$tmp/bin/cotpipe-deploy" /usr/local/bin/.cotpipe-deploy.new
+mv -f /usr/local/bin/.cotpipe-deploy.new /usr/local/bin/cotpipe-deploy
+systemctl daemon-reload
+
+cd "$root"
+if [ -z "$(find "$data" -mindepth 1 ! -name .cotpipe.lock -print -quit)" ]; then
+  log "The data folder is empty, so restoring it from S3"
+  COTPIPE_IMAGE="$image" docker compose --profile job run --rm -T job ops.storage restore
+fi
+
+log "Checking settings, secrets, Telegram and S3 with the new image"
+COTPIPE_IMAGE="$image" docker compose --profile job run --rm -T job ops.run --check
+
+log "Switching the bot to the new image (waits for any running job to finish)"
+printf 'COTPIPE_IMAGE=%s\n' "$image" >"$root/.env"
+flock -w 900 "$data/.cotpipe.lock" docker compose up -d --remove-orphans bot
+
+systemctl enable --now cotpipe-update.timer >/dev/null
+docker image prune -af --filter "until=168h" >/dev/null || true
+log "Deployed ${image}"
+log "Next scheduled run: $(systemctl show cotpipe-update.timer -p NextElapseUSecRealtime --value)"

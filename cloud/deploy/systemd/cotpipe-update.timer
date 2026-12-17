@@ -1,0 +1,14 @@
+[Unit]
+Description=COT pipeline: run the update at 11:15, 12:30 and 23:30 Lagos time
+
+[Timer]
+# Same times as the old laptop schedule. 12:30 is a buffer for late data and clock changes.
+OnCalendar=*-*-* 11:15:00 Africa/Lagos
+OnCalendar=*-*-* 12:30:00 Africa/Lagos
+OnCalendar=*-*-* 23:30:00 Africa/Lagos
+# If the server was off at a run time, run once when it comes back.
+Persistent=true
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

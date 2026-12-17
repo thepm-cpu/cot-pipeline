@@ -1,0 +1,15 @@
+[Unit]
+Description=COT pipeline: scheduled update
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+# If the job cannot even start (Docker down, image missing...), send a Telegram alert.
+OnFailure=cotpipe-alert@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/cotpipe
+ExecStart=/usr/bin/docker compose --profile job run --rm -T job ops.run update --trigger schedule
+# 3 = the pipeline failed, 4 = it timed out. The job reports both on Telegram itself.
+SuccessExitStatus=3 4
+TimeoutStartSec=75min

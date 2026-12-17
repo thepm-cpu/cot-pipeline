@@ -1,0 +1,5 @@
+# Packages the pipeline uses. Replace with the exact versions from your laptop (pip freeze).
+databento
+pandas
+numpy
+requests

@@ -1,0 +1,27 @@
+# Lives on the server in /opt/cotpipe. The deploy script writes COTPIPE_IMAGE into .env next to it.
+#   docker compose up -d bot                                  start or restart the Telegram bot
+#   docker compose --profile job run --rm job ops.run update  run the pipeline once by hand
+name: cotpipe
+
+x-app: &app
+  image: ${COTPIPE_IMAGE:?COTPIPE_IMAGE is not set - run cotpipe-deploy}
+  init: true
+  env_file: cotpipe.env
+  volumes:
+    - ./data:/data
+  logging:
+    driver: json-file
+    options:
+      max-size: 5m
+      max-file: "3"
+
+services:
+  bot:
+    <<: *app
+    command: ["ops.bot"]
+    restart: unless-stopped
+
+  job:
+    <<: *app
+    command: ["ops.run", "update", "--trigger", "manual"]
+    profiles: ["job"]

@@ -1,0 +1,6 @@
+[Unit]
+Description=COT pipeline: Telegram alert because %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cotpipe-alert %i

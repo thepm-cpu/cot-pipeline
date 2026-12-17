@@ -60,6 +60,11 @@ Week end         LevFunds     AssetMgr       Dealer        Small
 | `cost_check.py` | Prices a data request before anything is bought |
 | `signcheck.py` | Tests that buys and sells are labelled the right way round |
 | `daily_update.bat` | Runs the daily update from Windows Task Scheduler and logs the result |
+| `cloud/` | The AWS version, tested but not deployed |
+
+## Cloud version
+
+The [`cloud`](cloud) folder holds a setup to run this on AWS: Docker, Terraform, GitHub Actions and a Telegram bot that sends the results and any failure alerts. It is written and has 41 passing tests, but it was never deployed.
 
 ## Running it
 

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Sends a Telegram alert when a systemd unit fails (used through OnFailure=).
+# It runs on the host, outside Docker, so it still works when Docker or the image is broken.
+#
+# Usage: cotpipe-alert <unit-name>
+set -euo pipefail
+
+unit="${1:-unknown unit}"
+# shellcheck source=/dev/null
+. /opt/cotpipe/cotpipe.env
+
+secret() {
+  aws ssm get-parameter --region "$AWS_REGION" --with-decryption \
+    --name "${COTPIPE_SSM_PREFIX}/$1" --query Parameter.Value --output text
+}
+
+token="$(secret telegram_bot_token)"
+chat="$(secret telegram_chat_id)"
+recent="$(journalctl -u "$unit" -n 15 --no-pager -o cat 2>/dev/null | tail -c 3000 || true)"
+text="🚨 Server problem: ${unit} failed on $(hostname).
+
+Last lines:
+${recent:-(no log lines)}
+
+Connect with AWS Session Manager to look, or push a fix to redeploy."
+
+# Pass the URL through stdin (-K -) so the bot token never shows in the process list.
+printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" |
+  curl -sS --max-time 20 -o /dev/null -K - \
+    --data-urlencode "chat_id=${chat}" --data-urlencode "text=${text}"

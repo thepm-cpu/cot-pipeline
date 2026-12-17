@@ -1,0 +1,50 @@
+#!/bin/bash
+# First-boot setup for the COT pipeline server (Amazon Linux 2023). Rendered by Terraform.
+# Output goes to /var/log/cloud-init-output.log on the server.
+set -euxo pipefail
+
+# 1. Docker
+dnf install -y docker
+systemctl enable --now docker
+
+# 2. Docker Compose plugin, with its checksum checked
+arch="$(uname -m)"
+url="https://github.com/docker/compose/releases/${compose_path}/docker-compose-linux-$arch"
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL --retry 5 -o /tmp/docker-compose "$url"
+curl -fsSL --retry 5 -o /tmp/docker-compose.sha256 "$url.sha256"
+echo "$(cut -d' ' -f1 /tmp/docker-compose.sha256)  /tmp/docker-compose" | sha256sum -c -
+install -m 0755 /tmp/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+docker compose version
+
+# 3. Swap, because the server has little memory
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=${swap_mb}
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+fi
+
+# 4. Plain settings. No secrets here: they stay in SSM Parameter Store.
+install -d -m 0755 /opt/cotpipe
+cat > /opt/cotpipe/cotpipe.env <<'SETTINGS_EOF'
+AWS_REGION=${region}
+AWS_DEFAULT_REGION=${region}
+COTPIPE_ECR_REPO=${ecr_repo_url}
+COTPIPE_S3_BUCKET=${bucket}
+COTPIPE_S3_PREFIX=data/
+COTPIPE_SSM_PREFIX=${ssm_prefix}
+SETTINGS_EOF
+
+# 5. The deploy script (the same file as deploy/bin/cotpipe-deploy in the repo)
+cat > /usr/local/bin/cotpipe-deploy <<'DEPLOY_SCRIPT_EOF'
+${deploy_script}
+DEPLOY_SCRIPT_EOF
+chmod 0755 /usr/local/bin/cotpipe-deploy
+
+# 6. If an image already exists (this server replaced an old one), deploy it now.
+if aws ecr describe-images --region "${region}" --repository-name "${ecr_repo_name}" \
+  --image-ids imageTag=latest > /dev/null 2>&1; then
+  /usr/local/bin/cotpipe-deploy latest || echo "First deploy failed. The next GitHub Actions deploy will retry."
+fi

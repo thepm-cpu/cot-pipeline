@@ -1,0 +1,43 @@
+# Runs the pipeline once, on demand. A backup for Telegram's /run:
+# open the GitHub app, go to Actions > run-now > Run workflow.
+name: run-now
+
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: What to run
+        type: choice
+        options: [update, nofetch, retry]
+        default: update
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: run-now
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SERVER_TAG: ${{ vars.SERVER_TAG || 'cotpipe' }}
+      PRESET: ${{ inputs.preset }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Run the pipeline on the server
+        run: |
+          case "$PRESET" in
+            update | nofetch | retry) ;;
+            *) echo "Unknown preset: $PRESET" >&2; exit 1 ;;
+          esac
+          ./.github/scripts/ssm-run.sh \
+            "cd /opt/cotpipe && docker compose --profile job run --rm -T job ops.run ${PRESET} --trigger github"

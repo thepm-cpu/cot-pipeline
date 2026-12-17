@@ -1,0 +1,27 @@
+# Market data and results never go into git (they live on the server and in S3)
+data/
+logs/
+*.csv
+*.dbn
+*.dbn.zst
+*.parquet
+*.xlsx
+
+# Secrets (they live in AWS Parameter Store, never in files)
+.env
+*.env
+
+# Terraform
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/terraform.tfvars
+infra/backend.hcl
+infra/*.tfplan
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/

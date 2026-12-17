@@ -1,0 +1,10 @@
+# Copy this file to terraform.tfvars and fill it in. terraform.tfvars is not committed.
+
+github_repo = "your-github-name/cot-pipeline" # exact spelling and case, as GitHub shows it
+alert_email = "you@example.com"               # where budget warnings go
+
+# Optional:
+# region             = "eu-central-1"
+# instance_type      = "t4g.micro"
+# monthly_budget_usd = 15
+# create_github_oidc_provider = false # only if your account already has GitHub's OIDC provider
