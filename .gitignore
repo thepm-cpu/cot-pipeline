@@ -1,0 +1,17 @@
+# Paid market data and everything built from it stays local
+dbn_files/
+cftc_cache/
+*_cache.json
+batch_jobs.json
+*.csv
+*.dbn
+*.zst
+*.zip
+update_log.txt
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
